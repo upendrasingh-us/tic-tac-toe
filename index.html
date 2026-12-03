@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe — Play & Win</title>
+<style>
+  :root { --bg:#101322; --panel:#191f35; --panel2:#222a45; --text:#f5f6ff; --muted:#a9b1cc; --x:#7dd3fc; --o:#f9a8d4; --accent:#a78bfa; }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; color:var(--text);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:radial-gradient(ellipse at 15% 10%,#29345b 0,transparent 40%),radial-gradient(ellipse at 90% 90%,#3a2454 0,transparent 38%),var(--bg); }
+  .app { width:min(100%,460px); text-align:center; }
+  .logo { font-size:2rem; margin-bottom:4px }
+  h1 { margin:0; font-size:clamp(2rem,7vw,2.7rem); letter-spacing:-1.5px }
+  .sub { color:var(--muted); margin:6px 0 24px }
+  .panel { background:rgba(25,31,53,.92); border:1px solid #ffffff18; border-radius:24px; padding:22px; box-shadow:0 22px 70px #0006; }
+  .scoreboard { display:grid; grid-template-columns:1fr 1fr 1fr; gap:9px; margin-bottom:18px }
+  .score { background:var(--panel2); border-radius:14px; padding:10px 5px }
+  .score strong { display:block; font-size:1.55rem }
+  .score span { color:var(--muted); font-size:.78rem }
+  .status { min-height:48px; display:grid; place-items:center; margin:8px 0 16px; padding:10px; border-radius:13px; background:#ffffff0b; font-weight:650; }
+  .status small { display:block; color:var(--muted); font-weight:400; font-size:.8rem; margin-top:2px }
+  .board { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:100%; aspect-ratio:1; }
+  .cell { border:1px solid #ffffff12; border-radius:17px; background:linear-gradient(145deg,#29314f,#1e2540); color:var(--text);
+    font-size:clamp(2.8rem,15vw,4.4rem); font-weight:800; cursor:pointer; transition:transform .15s,background .15s; }
+  .cell:hover:empty { background:#343d60; transform:translateY(-2px) }
+  .cell:disabled { cursor:default }
+  .cell.x { color:var(--x) } .cell.o { color:var(--o) }
+  .cell.win { background:#51417c; border-color:var(--accent); box-shadow:inset 0 0 0 2px #a78bfa55; }
+  .controls { display:flex; gap:10px; margin-top:18px }
+  button.action { flex:1; border:0; border-radius:13px; padding:13px 12px; font-weight:700; font-size:.95rem; cursor:pointer; color:white; background:var(--accent); }
+  button.secondary { background:#ffffff12; border:1px solid #ffffff20; }
+  button.action:active { transform:scale(.98) }
+  .hint { color:var(--muted); font-size:.78rem; margin:16px 0 0 }
+  @media(max-width:380px){.panel{padding:15px}.board{gap:7px}.cell{border-radius:13px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="logo">⭕️ ✖️</div>
+  <h1>Tic Tac Toe</h1>
+  <p class="sub">A little strategy. A lot of fun.</p>
+  <section class="panel" aria-label="Tic Tac Toe game">
+    <div class="scoreboard">
+      <div class="score"><strong style="color:var(--x)" id="xScore">0</strong><span>Player X</span></div>
+      <div class="score"><strong id="drawScore">0</strong><span>Draws</span></div>
+      <div class="score"><strong style="color:var(--o)" id="oScore">0</strong><span>Player O</span></div>
+    </div>
+    <div class="status" id="status" aria-live="polite">Player X's turn <small>Choose any empty square</small></div>
+    <div class="board" id="board" role="group" aria-label="Game board">
+      <button class="cell" data-index="0" aria-label="Row 1 column 1"></button>
+      <button class="cell" data-index="1" aria-label="Row 1 column 2"></button>
+      <button class="cell" data-index="2" aria-label="Row 1 column 3"></button>
+      <button class="cell" data-index="3" aria-label="Row 2 column 1"></button>
+      <button class="cell" data-index="4" aria-label="Row 2 column 2"></button>
+      <button class="cell" data-index="5" aria-label="Row 2 column 3"></button>
+      <button class="cell" data-index="6" aria-label="Row 3 column 1"></button>
+      <button class="cell" data-index="7" aria-label="Row 3 column 2"></button>
+      <button class="cell" data-index="8" aria-label="Row 3 column 3"></button>
+    </div>
+    <div class="controls">
+      <button class="action" id="restart">↻ Restart round</button>
+      <button class="action secondary" id="reset">Reset scores</button>
+    </div>
+    <p class="hint">Take turns placing X and O. Get three in a row to win.</p>
+  </section>
+</main>
+<script>
+(() => {
+  const cells = [...document.querySelectorAll('.cell')];
+  const status = document.getElementById('status');
+  const scoreEls = { X: document.getElementById('xScore'), O: document.getElementById('oScore'), draw: document.getElementById('drawScore') };
+  const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let board = Array(9).fill(''), turn = 'X', finished = false;
+  let scores = { X: 0, O: 0, draw: 0 };
+
+  function setStatus(message, detail='') {
+    status.innerHTML = `${message}${detail ? `<small>${detail}</small>` : ''}`;
+  }
+  function winnerLine() {
+    return wins.find(line => line.every(i => board[i] === turn));
+  }
+  function play(index) {
+    if (finished || board[index]) return;
+    board[index] = turn;
+    const cell = cells[index];
+    cell.textContent = turn;
+    cell.classList.add(turn.toLowerCase());
+    cell.disabled = true;
+
+    const line = winnerLine();
+    if (line) {
+      finished = true;
+      line.forEach(i => cells[i].classList.add('win'));
+      scores[turn]++;
+      updateScores();
+      setStatus(`🎉 Player ${turn} wins!`, 'Well played. Start another round?');
+      cells.forEach(c => c.disabled = true);
+    } else if (board.every(Boolean)) {
+      finished = true;
+      scores.draw++;
+      updateScores();
+      setStatus("🤝 It's a draw!", 'Nobody wins this round. Try again?');
+    } else {
+      turn = turn === 'X' ? 'O' : 'X';
+      setStatus(`Player ${turn}'s turn`, 'Choose any empty square');
+    }
+  }
+  function updateScores() {
+    scoreEls.X.textContent = scores.X;
+    scoreEls.O.textContent = scores.O;
+    scoreEls.draw.textContent = scores.draw;
+  }
+  function restartRound() {
+    board = Array(9).fill('');
+    turn = 'X';
+    finished = false;
+    cells.forEach(c => { c.textContent = ''; c.disabled = false; c.className = 'cell'; });
+    setStatus("Player X's turn", 'Choose any empty square');
+  }
+  cells.forEach(cell => cell.addEventListener('click', () => play(Number(cell.dataset.index))));
+  document.getElementById('restart').addEventListener('click', restartRound);
+  document.getElementById('reset').addEventListener('click', () => {
+    scores = { X: 0, O: 0, draw: 0 };
+    updateScores();
+    restartRound();
+  });
+})();
+</script>
+</body>
+</html>
